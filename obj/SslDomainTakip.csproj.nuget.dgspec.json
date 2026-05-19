@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\kalay\\Downloads\\SslDomainTakip\\SslDomainTakip\\SslDomainTakip\\SslDomainTakip.csproj": {}
+    "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\SslDomainTakip.csproj": {}
   },
   "projects": {
-    "C:\\Users\\kalay\\Downloads\\SslDomainTakip\\SslDomainTakip\\SslDomainTakip\\SslDomainTakip.csproj": {
+    "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\SslDomainTakip.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\kalay\\Downloads\\SslDomainTakip\\SslDomainTakip\\SslDomainTakip\\SslDomainTakip.csproj",
+        "projectUniqueName": "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\SslDomainTakip.csproj",
         "projectName": "SslDomainTakip",
-        "projectPath": "C:\\Users\\kalay\\Downloads\\SslDomainTakip\\SslDomainTakip\\SslDomainTakip\\SslDomainTakip.csproj",
+        "projectPath": "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\SslDomainTakip.csproj",
         "packagesPath": "C:\\Users\\kalay\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\kalay\\Downloads\\SslDomainTakip\\SslDomainTakip\\SslDomainTakip\\obj\\",
+        "outputPath": "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"

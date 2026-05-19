@@ -1,13 +1,21 @@
 using System.Net.Sockets;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Whois;
-using SslDomainTakip.Models;
+using SslDomainChecker.Models;
 
-namespace SslDomainTakip.Services;
+namespace SslDomainChecker.Services;
 
 public class DomainCheckService
 {
     private readonly WhoisLookup _whois = new();
+    private readonly HttpClient _http = new HttpClient();
+
+    public DomainCheckService()
+    {
+        _http.DefaultRequestHeaders.Add("User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+    }
 
     public async Task<CheckResult> CheckAsync(string domain)
     {
@@ -19,7 +27,7 @@ public class DomainCheckService
 
         try
         {
-            // Önce standart WHOIS kütüphanesiyle dene
+            // 1. Try standard WHOIS library first
             var response = await _whois.LookupAsync(domain);
             if (response?.Expiration != null)
             {
@@ -28,21 +36,26 @@ public class DomainCheckService
                 return result;
             }
 
-            // .com.tr gibi domainler için manuel WHOIS sorgusu
-            var whoisServer = domain.EndsWith(".tr") ? "whois.nic.tr" : "whois.verisign-grs.com";
-            var rawWhois = await QueryWhoisServerAsync(whoisServer, domain);
-            var expireDate = ParseExpireDate(rawWhois);
-
-            if (expireDate != null)
+            // 2. Try whois.com HTML scraping (works for .tr domains)
+            var scraped = await TryScrapeWhoisComAsync(domain);
+            if (scraped != null)
             {
-                result.ExpireDate = expireDate.Value.ToUniversalTime();
+                result.ExpireDate = scraped.Value.ToUniversalTime();
                 result.DaysLeft = (int)(result.ExpireDate.Value - DateTime.UtcNow).TotalDays;
+                return result;
             }
-            else
+
+            // 3. Try RDAP universal fallback
+            var rdap = await TryRdapAsync(domain);
+            if (rdap != null)
             {
-                result.HasError = true;
-                result.ErrorMessage = "WHOIS'tan bitiş tarihi alınamadı.";
+                result.ExpireDate = rdap.Value.ToUniversalTime();
+                result.DaysLeft = (int)(result.ExpireDate.Value - DateTime.UtcNow).TotalDays;
+                return result;
             }
+
+            result.HasError = true;
+            result.ErrorMessage = "Expiration date not found.";
         }
         catch (Exception ex)
         {
@@ -53,54 +66,85 @@ public class DomainCheckService
         return result;
     }
 
-    private static async Task<string> QueryWhoisServerAsync(string server, string domain)
+    private async Task<DateTime?> TryScrapeWhoisComAsync(string domain)
     {
-        using var client = new TcpClient();
-        await client.ConnectAsync(server, 43);
-
-        await using var stream = client.GetStream();
-        await using var writer = new StreamWriter(stream) { AutoFlush = true };
-        using var reader = new StreamReader(stream);
-
-        await writer.WriteLineAsync(domain);
-        return await reader.ReadToEndAsync();
-    }
-
-    private static DateTime? ParseExpireDate(string whoisText)
-    {
-        var patterns = new[]
+        try
         {
-            @"Expir\w+\s*Date\s*[:\.]?\s*(.+)",
-            @"paid-till\s*[:\.]?\s*(.+)",
-            @"Registry Expiry Date\s*[:\.]?\s*(.+)",
-            @"Expiry date\s*[:\.]?\s*(.+)",
-            @"Renewal date\s*[:\.]?\s*(.+)"
-        };
+            var html = await _http.GetStringAsync($"https://www.whois.com/whois/{domain}");
 
-        foreach (var pattern in patterns)
-        {
-            var match = Regex.Match(whoisText, pattern, RegexOptions.IgnoreCase);
-            if (!match.Success) continue;
-
-            var raw = match.Groups[1].Value.Trim()
-                .Split('\n')[0].Trim()
-                .Replace("T", " ").Replace("Z", "")
-                .Split('.')[0].Trim();
-
-            var formats = new[]
+            // whois.com shows expiry in a <div class="df-value"> after "Expiration Date"
+            var patterns = new[]
             {
-                "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd",
-                "dd.MM.yyyy", "dd-MMM-yyyy", "MM/dd/yyyy"
+                @"Expir\w+\s*Date[^<]*<[^>]+>([^<]+)<",
+                @"Expiry\s*Date[^<]*<[^>]+>([^<]+)<",
+                @"Registry Expiry Date:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})",
+                @"Expiration Date:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})"
             };
 
-            foreach (var fmt in formats)
+            foreach (var pattern in patterns)
             {
-                if (DateTime.TryParseExact(raw, fmt,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out var date))
-                    return date;
+                var match = Regex.Match(html, pattern, RegexOptions.IgnoreCase);
+                if (!match.Success) continue;
+
+                var raw = match.Groups[1].Value.Trim()
+                    .Replace("T", " ").Replace("Z", "")
+                    .Split('.')[0].Trim();
+
+                var formats = new[]
+                {
+                    "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd",
+                    "dd.MM.yyyy", "dd-MMM-yyyy", "MM/dd/yyyy"
+                };
+
+                foreach (var fmt in formats)
+                {
+                    if (DateTime.TryParseExact(raw, fmt,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out var date))
+                        return date;
+                }
             }
         }
+        catch { }
+
+        return null;
+    }
+
+    private async Task<DateTime?> TryRdapAsync(string domain)
+    {
+        try
+        {
+            var urls = new[]
+            {
+                $"https://rdap.org/domain/{domain}",
+                $"https://rdap.verisign.com/com/v1/domain/{domain}"
+            };
+
+            foreach (var url in urls)
+            {
+                try
+                {
+                    var json = await _http.GetStringAsync(url);
+                    using var doc = JsonDocument.Parse(json);
+
+                    if (doc.RootElement.TryGetProperty("events", out var events))
+                    {
+                        foreach (var ev in events.EnumerateArray())
+                        {
+                            if (ev.TryGetProperty("eventAction", out var action) &&
+                                action.GetString() == "expiration" &&
+                                ev.TryGetProperty("eventDate", out var date))
+                            {
+                                if (DateTime.TryParse(date.GetString(), out var dt))
+                                    return dt;
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+        }
+        catch { }
 
         return null;
     }
