@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SslDomainTakip")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a4faa5a7dd94ae16a370326bac1051022fa1d4b9")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7f0b8fa43441919a911447b31c62e645d8fc4b10")]
 [assembly: System.Reflection.AssemblyProductAttribute("SslDomainTakip")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SslDomainTakip")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

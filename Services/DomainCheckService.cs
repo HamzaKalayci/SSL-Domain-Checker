@@ -1,5 +1,3 @@
-using System.Net.Sockets;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Whois;
 using SslDomainChecker.Models;
@@ -27,7 +25,7 @@ public class DomainCheckService
 
         try
         {
-            // 1. Try standard WHOIS library first
+           
             var response = await _whois.LookupAsync(domain);
             if (response?.Expiration != null)
             {
@@ -36,20 +34,10 @@ public class DomainCheckService
                 return result;
             }
 
-            // 2. Try whois.com HTML scraping (works for .tr domains)
-            var scraped = await TryScrapeWhoisComAsync(domain);
-            if (scraped != null)
+            var ruleway = await TryRulewayScrapingAsync(domain);
+            if (ruleway != null)
             {
-                result.ExpireDate = scraped.Value.ToUniversalTime();
-                result.DaysLeft = (int)(result.ExpireDate.Value - DateTime.UtcNow).TotalDays;
-                return result;
-            }
-
-            // 3. Try RDAP universal fallback
-            var rdap = await TryRdapAsync(domain);
-            if (rdap != null)
-            {
-                result.ExpireDate = rdap.Value.ToUniversalTime();
+                result.ExpireDate = ruleway.Value.ToUniversalTime();
                 result.DaysLeft = (int)(result.ExpireDate.Value - DateTime.UtcNow).TotalDays;
                 return result;
             }
@@ -66,85 +54,31 @@ public class DomainCheckService
         return result;
     }
 
-    private async Task<DateTime?> TryScrapeWhoisComAsync(string domain)
+    private async Task<DateTime?> TryRulewayScrapingAsync(string domain)
     {
         try
         {
-            var html = await _http.GetStringAsync($"https://www.whois.com/whois/{domain}");
+            var html = await _http.GetStringAsync(
+                $"https://metrics.ruleway.com/analyze/ssl?url={domain}");
 
-            // whois.com shows expiry in a <div class="df-value"> after "Expiration Date"
-            var patterns = new[]
+           
+            var match = Regex.Match(html,
+                @"Domain Kayıt Bitiş[\s\S]*?(\d{2}\.\d{2}\.\d{4})",
+                RegexOptions.IgnoreCase);
+
+            if (match.Success)
             {
-                @"Expir\w+\s*Date[^<]*<[^>]+>([^<]+)<",
-                @"Expiry\s*Date[^<]*<[^>]+>([^<]+)<",
-                @"Registry Expiry Date:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})",
-                @"Expiration Date:\s*([0-9]{4}-[0-9]{2}-[0-9]{2})"
-            };
-
-            foreach (var pattern in patterns)
-            {
-                var match = Regex.Match(html, pattern, RegexOptions.IgnoreCase);
-                if (!match.Success) continue;
-
-                var raw = match.Groups[1].Value.Trim()
-                    .Replace("T", " ").Replace("Z", "")
-                    .Split('.')[0].Trim();
-
-                var formats = new[]
-                {
-                    "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd",
-                    "dd.MM.yyyy", "dd-MMM-yyyy", "MM/dd/yyyy"
-                };
-
-                foreach (var fmt in formats)
-                {
-                    if (DateTime.TryParseExact(raw, fmt,
-                        System.Globalization.CultureInfo.InvariantCulture,
-                        System.Globalization.DateTimeStyles.None, out var date))
-                        return date;
-                }
+                var raw = match.Groups[1].Value.Trim();
+                if (DateTime.TryParseExact(raw, "dd.MM.yyyy",
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var dt))
+                    return dt;
             }
         }
-        catch { }
-
-        return null;
-    }
-
-    private async Task<DateTime?> TryRdapAsync(string domain)
-    {
-        try
+        catch (Exception ex)
         {
-            var urls = new[]
-            {
-                $"https://rdap.org/domain/{domain}",
-                $"https://rdap.verisign.com/com/v1/domain/{domain}"
-            };
-
-            foreach (var url in urls)
-            {
-                try
-                {
-                    var json = await _http.GetStringAsync(url);
-                    using var doc = JsonDocument.Parse(json);
-
-                    if (doc.RootElement.TryGetProperty("events", out var events))
-                    {
-                        foreach (var ev in events.EnumerateArray())
-                        {
-                            if (ev.TryGetProperty("eventAction", out var action) &&
-                                action.GetString() == "expiration" &&
-                                ev.TryGetProperty("eventDate", out var date))
-                            {
-                                if (DateTime.TryParse(date.GetString(), out var dt))
-                                    return dt;
-                            }
-                        }
-                    }
-                }
-                catch { }
-            }
+            Console.WriteLine($"  [Debug] Ruleway scraping error: {ex.Message}");
         }
-        catch { }
 
         return null;
     }
