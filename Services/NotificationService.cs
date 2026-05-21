@@ -30,11 +30,11 @@ public class NotificationService
                 text: message,
                 parseMode: Telegram.Bot.Types.Enums.ParseMode.Html
             );
-            Console.WriteLine("  ✅ Telegram notification sent.");
+            Console.WriteLine(" Telegram notification sent.");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"  ❌ Telegram error: {ex.Message}");
+            Console.WriteLine($"Telegram error: {ex.Message}");
         }
     }
  
@@ -68,11 +68,11 @@ public class NotificationService
                 mail.To.Add(recipient);
  
             await smtp.SendMailAsync(mail);
-            Console.WriteLine($"  ✅ Email sent to {cfg.RecipientEmails.Count} recipient(s).");
+            Console.WriteLine($"Email sent to {cfg.RecipientEmails.Count} recipient(s).");
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"  ❌ Email error: {ex.Message}");
+            Console.WriteLine($"Email error: {ex.Message}");
         }
     }
 }

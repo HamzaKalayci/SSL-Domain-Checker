@@ -902,9 +902,9 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\SslDomainTakip.csproj",
-      "projectName": "SslDomainTakip",
-      "projectPath": "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\SslDomainTakip.csproj",
+      "projectUniqueName": "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker.csproj",
+      "projectName": "SslDomainChecker",
+      "projectPath": "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker.csproj",
       "packagesPath": "C:\\Users\\kalay\\.nuget\\packages\\",
       "outputPath": "C:\\Users\\kalay\\Downloads\\SslDomainChecker\\SslDomainChecker\\SslDomainChecker\\obj\\",
       "projectStyle": "PackageReference",

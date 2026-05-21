@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Whois;
 using SslDomainChecker.Models;
@@ -7,13 +8,6 @@ namespace SslDomainChecker.Services;
 public class DomainCheckService
 {
     private readonly WhoisLookup _whois = new();
-    private readonly HttpClient _http = new HttpClient();
-
-    public DomainCheckService()
-    {
-        _http.DefaultRequestHeaders.Add("User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
-    }
 
     public async Task<CheckResult> CheckAsync(string domain)
     {
@@ -25,7 +19,7 @@ public class DomainCheckService
 
         try
         {
-           
+            // 1. Try standard WHOIS library first
             var response = await _whois.LookupAsync(domain);
             if (response?.Expiration != null)
             {
@@ -34,12 +28,16 @@ public class DomainCheckService
                 return result;
             }
 
-            var ruleway = await TryRulewayScrapingAsync(domain);
-            if (ruleway != null)
+            // 2. For .tr domains: query whois.trabis.gov.tr directly via IANA referral
+            if (domain.EndsWith(".tr"))
             {
-                result.ExpireDate = ruleway.Value.ToUniversalTime();
-                result.DaysLeft = (int)(result.ExpireDate.Value - DateTime.UtcNow).TotalDays;
-                return result;
+                var trabisResult = await QueryTrabisAsync(domain);
+                if (trabisResult != null)
+                {
+                    result.ExpireDate = trabisResult.Value.ToUniversalTime();
+                    result.DaysLeft = (int)(result.ExpireDate.Value - DateTime.UtcNow).TotalDays;
+                    return result;
+                }
             }
 
             result.HasError = true;
@@ -54,22 +52,32 @@ public class DomainCheckService
         return result;
     }
 
-    private async Task<DateTime?> TryRulewayScrapingAsync(string domain)
+    private static async Task<DateTime?> QueryTrabisAsync(string domain)
     {
         try
         {
-            var html = await _http.GetStringAsync(
-                $"https://metrics.ruleway.com/analyze/ssl?url={domain}");
+            // IANA refers .tr domains to whois.trabis.gov.tr
+            var raw = await QueryWhoisServerAsync("whois.trabis.gov.tr", domain);
 
-           
-            var match = Regex.Match(html,
-                @"Domain Kayıt Bitiş[\s\S]*?(\d{2}\.\d{2}\.\d{4})",
+            // Response format: "Expires on..............: 2030-Mar-12."
+            var match = Regex.Match(raw,
+                @"Expires on[.\s]*:\s*(.+)",
                 RegexOptions.IgnoreCase);
 
-            if (match.Success)
+            if (!match.Success) return null;
+
+            var raw2 = match.Groups[1].Value.Trim().TrimEnd('.');
+
+            // Try multiple date formats
+            var formats = new[]
             {
-                var raw = match.Groups[1].Value.Trim();
-                if (DateTime.TryParseExact(raw, "dd.MM.yyyy",
+                "yyyy-MMM-dd", "yyyy-MM-dd", "dd.MM.yyyy",
+                "dd-MMM-yyyy", "MM/dd/yyyy"
+            };
+
+            foreach (var fmt in formats)
+            {
+                if (DateTime.TryParseExact(raw2, fmt,
                     System.Globalization.CultureInfo.InvariantCulture,
                     System.Globalization.DateTimeStyles.None, out var dt))
                     return dt;
@@ -77,9 +85,22 @@ public class DomainCheckService
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"  [Debug] Ruleway scraping error: {ex.Message}");
+            Console.WriteLine($"  [Debug] Trabis error: {ex.Message}");
         }
 
         return null;
+    }
+
+    private static async Task<string> QueryWhoisServerAsync(string server, string domain)
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(server, 43);
+
+        await using var stream = client.GetStream();
+        await using var writer = new StreamWriter(stream) { AutoFlush = true };
+        using var reader = new StreamReader(stream);
+
+        await writer.WriteLineAsync(domain);
+        return await reader.ReadToEndAsync();
     }
 }
